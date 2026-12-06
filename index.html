@@ -501,7 +501,7 @@ html_code = r"""<!DOCTYPE html>
       left: 0;
       right: 0;
       bottom: 0;
-      height: 48%;
+      height: 32%;
       border-radius: var(--radius-full);
       background: rgba(59, 130, 246, 0.85);
       pointer-events: none;
@@ -510,7 +510,7 @@ html_code = r"""<!DOCTYPE html>
     .size-thumb {
       position: absolute;
       left: 50%;
-      bottom: 48%;
+      bottom: 32%;
       width: 22px;
       height: 22px;
       border-radius: var(--radius-full);
@@ -565,13 +565,13 @@ html_code = r"""<!DOCTYPE html>
       left: 0;
       right: auto;
       height: auto;
-      width: 48%;
+      width: 32%;
     }
 
     .floating-size-control.is-horizontal .size-thumb {
       top: 50%;
       bottom: auto;
-      left: 48%;
+      left: 32%;
       transform: translate(-50%, -50%);
     }
 
@@ -1057,7 +1057,7 @@ html_code = r"""<!DOCTYPE html>
 
   <!-- 左侧悬浮字号控件（单一 4-120 滑块，自动适配所有屏幕尺寸与键盘高度，且不关闭键盘） -->
   <div id="floatingSizeControl" class="floating-size-control hidden" aria-label="字号调整">
-    <span id="sizeValue" class="floating-size-value">15</span>
+    <span id="sizeValue" class="floating-size-value">25</span>
     <div
       id="sizeSliderTrack"
       class="floating-size-track"
@@ -1066,7 +1066,7 @@ html_code = r"""<!DOCTYPE html>
       aria-label="字号大小"
       aria-valuemin="4"
       aria-valuemax="120"
-      aria-valuenow="15"
+      aria-valuenow="25"
       aria-orientation="vertical"
     >
       <div class="size-rail">
@@ -1169,7 +1169,7 @@ html_code = r"""<!DOCTYPE html>
       const MIN_ZOOM = 1;
       const MIN_FONT_SIZE = 4;
       const MAX_FONT_SIZE = 120;
-      const DEFAULT_FONT_SIZE = 15;
+      const DEFAULT_FONT_SIZE = 25;
       const DEFAULT_TEXT_COLOR = '#111827'; // 默认黑色
       const PLACEHOLDER_TEXT = '请输入';
       const SIZE_CURVE_EXP = 1.5;           // 柔和感知曲线：单一 4-120 滑块在小字号区（4-24）拥有更细腻的触控精度
@@ -3114,6 +3114,14 @@ html_code = r"""<!DOCTYPE html>
 </html>
 """
 
-with open("image-text-tool-v6.html", "w", encoding="utf-8") as f:
+with open("image-text-tool-v7.html", "w", encoding="utf-8") as f:
     f.write(html_code)
-print("Wrote full image-text-tool-v6.html:", len(html_code), "chars,", html_code.count("\n"), "lines")
+
+import os, difflib
+if os.path.exists("image-text-tool-v6.html"):
+    with open("image-text-tool-v6.html", "r", encoding="utf-8") as f:
+        v6 = f.read()
+    diff = list(difflib.unified_diff(v6.splitlines(), html_code.splitlines(), fromfile="v6", tofile="v7", n=1))
+    print("Diff lines:", len(diff))
+    print("\n".join(diff))
+print("Saved image-text-tool-v7.html | chars:", len(html_code), "| lines:", html_code.count("\n"))
