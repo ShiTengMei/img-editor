@@ -1,6 +1,4 @@
-import os, re, subprocess, tempfile
-
-html_content = r'''<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -35,6 +33,10 @@ html_content = r'''<!DOCTYPE html>
       --vv-width: 100vw;
       --vv-height: 100dvh;
       --header-height: 56px;
+      --sat: env(safe-area-inset-top, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
     }
 
     * {
@@ -440,9 +442,12 @@ html_content = r'''<!DOCTYPE html>
     }
 
     /* ========================
-       4. 悬浮字号调节器（自定义高兼容触控滑块：绝不关闭键盘、绝不跑出 iPhone 屏幕）
+       4. 悬浮字号调节器（多级动态刻度滑块：超底拖入全新更小刻度栏、超顶返回更大刻度，绝不关闭键盘）
        ======================== */
     .floating-size-control {
+      --tier-color: #3b82f6;
+      --tier-fill: rgba(59, 130, 246, 0.85);
+      --tier-glow: rgba(59, 130, 246, 0.28);
       position: fixed;
       left: 0;
       top: 0;
@@ -450,32 +455,58 @@ html_content = r'''<!DOCTYPE html>
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 7px;
-      width: 44px;
-      padding: 10px 4px;
+      gap: 5px;
+      width: 46px;
+      padding: 9px 4px;
       border-radius: 24px;
-      background: rgba(20, 25, 35, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(20, 25, 35, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       -webkit-backdrop-filter: blur(12px);
       backdrop-filter: blur(12px);
-      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.34);
       touch-action: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .floating-size-control.is-subtier {
+      border-color: var(--tier-color);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36), 0 0 0 1px var(--tier-glow);
+    }
+
+    .floating-size-control.tier-swap-down {
+      animation: tierSwapDown 0.26s cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+
+    .floating-size-control.tier-swap-up {
+      animation: tierSwapUp 0.26s cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+
+    @keyframes tierSwapDown {
+      0%   { transform: translateY(-6px) scale(0.95); opacity: 0.72; }
+      60%  { transform: translateY(2px) scale(1.03); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    @keyframes tierSwapUp {
+      0%   { transform: translateY(6px) scale(0.95); opacity: 0.72; }
+      60%  { transform: translateY(-2px) scale(1.03); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
     }
 
     .floating-size-value {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: #f8fafc;
-      line-height: 1.1;
-      min-width: 24px;
+      line-height: 1.15;
+      min-width: 28px;
       text-align: center;
       pointer-events: none;
     }
 
     .floating-size-track {
-      width: 32px;
-      height: var(--slider-track-size, 166px);
+      width: 34px;
+      height: var(--slider-track-size, 158px);
       position: relative;
       display: flex;
       justify-content: center;
@@ -501,8 +532,9 @@ html_content = r'''<!DOCTYPE html>
       bottom: 0;
       height: 33%;
       border-radius: var(--radius-full);
-      background: rgba(59, 130, 246, 0.8);
+      background: var(--tier-fill);
       pointer-events: none;
+      transition: background-color 0.18s ease;
     }
 
     .size-thumb {
@@ -513,24 +545,102 @@ html_content = r'''<!DOCTYPE html>
       height: 22px;
       border-radius: var(--radius-full);
       background: #ffffff;
-      border: 3px solid var(--accent);
+      border: 3px solid var(--tier-color);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
       transform: translate(-50%, 50%);
       pointer-events: none;
-      transition: transform 0.1s ease, box-shadow 0.12s ease;
+      transition: transform 0.1s ease, box-shadow 0.12s ease, border-color 0.18s ease;
     }
 
     .floating-size-track.is-dragging .size-thumb {
       transform: translate(-50%, 50%) scale(1.16);
-      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28), 0 3px 10px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 0 0 4px var(--tier-glow), 0 3px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .floating-size-control.is-overscrolling .size-thumb {
+      box-shadow: 0 0 0 6px var(--tier-glow), 0 3px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    /* 四级刻度指示点 */
+    .size-tier-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 5px;
+      pointer-events: none;
+    }
+
+    .size-tier-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.34);
+      transition: transform 0.18s ease, background-color 0.18s ease;
+    }
+
+    .size-tier-dot.active {
+      background: var(--tier-color);
+      transform: scale(1.3);
     }
 
     .floating-size-caption {
-      font-size: 10px;
+      font-size: 9px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       color: #cbd5e1;
       white-space: nowrap;
-      line-height: 1.1;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
       pointer-events: none;
+    }
+
+    .floating-size-control.is-subtier .floating-size-caption {
+      color: var(--tier-color);
+    }
+
+    /* 侧边切换进度提示胶囊（紧贴滑块右侧，绝不被手指挡住） */
+    .size-tier-hint {
+      position: absolute;
+      left: calc(100% + 9px);
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid var(--hint-color, var(--tier-color));
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+      pointer-events: none;
+      z-index: 46;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .size-tier-hint-bar {
+      width: 100%;
+      height: 3px;
+      border-radius: var(--radius-full);
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .size-tier-hint-bar.hidden {
+      display: none !important;
+    }
+
+    .size-tier-hint-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: var(--radius-full);
+      background: var(--hint-color, var(--tier-color));
+      transition: width 0.04s linear;
     }
 
     /* 极矮横屏+键盘模式：自动切为横向紧凑胶囊，保证依旧 100% 可见可用 */
@@ -539,12 +649,17 @@ html_content = r'''<!DOCTYPE html>
       width: auto;
       height: 36px;
       padding: 4px 10px;
-      gap: 8px;
+      gap: 7px;
       border-radius: var(--radius-full);
+    }
+
+    .floating-size-control.is-horizontal .size-tier-dots {
+      display: none;
     }
 
     .floating-size-control.is-horizontal .floating-size-caption {
       order: -1;
+      font-size: 10px;
     }
 
     .floating-size-control.is-horizontal .floating-size-track {
@@ -1042,7 +1157,7 @@ html_content = r'''<!DOCTYPE html>
     <span>复原</span>
   </button>
 
-  <!-- 左侧悬浮字号控件（自定义高精度滑块，自动适配所有屏幕尺寸与键盘高度，且不关闭键盘） -->
+  <!-- 左侧悬浮字号控件（多级刻度滑块：拖过底端进入全新更小刻度栏，拖过顶端返回更大刻度，且绝不关闭键盘） -->
   <div id="floatingSizeControl" class="floating-size-control hidden" aria-label="字号调整">
     <span id="sizeValue" class="floating-size-value">42</span>
     <div
@@ -1051,7 +1166,7 @@ html_content = r'''<!DOCTYPE html>
       role="slider"
       tabindex="0"
       aria-label="字号大小"
-      aria-valuemin="4"
+      aria-valuemin="16"
       aria-valuemax="120"
       aria-valuenow="42"
       aria-orientation="vertical"
@@ -1061,7 +1176,19 @@ html_content = r'''<!DOCTYPE html>
       </div>
       <div id="sizeThumb" class="size-thumb"></div>
     </div>
-    <span class="floating-size-caption">字号</span>
+    <div id="sizeTierDots" class="size-tier-dots" aria-hidden="true">
+      <span class="size-tier-dot active"></span>
+      <span class="size-tier-dot"></span>
+      <span class="size-tier-dot"></span>
+      <span class="size-tier-dot"></span>
+    </div>
+    <span id="sizeScaleCaption" class="floating-size-caption">16-120</span>
+    <div id="sizeTierHint" class="size-tier-hint hidden" aria-live="polite">
+      <span id="sizeTierHintText">继续下滑 → 小号 4-16</span>
+      <div id="sizeTierHintBar" class="size-tier-hint-bar">
+        <div id="sizeTierHintFill" class="size-tier-hint-fill"></div>
+      </div>
+    </div>
   </div>
 
   <!-- 极简底部悬浮输入栏（编辑文字时浮在键盘正上方） -->
@@ -1142,7 +1269,7 @@ html_content = r'''<!DOCTYPE html>
      * 核心修复与增强：
      * 1. 全屏与 iPhone visualViewport 实时适配：无论长图/宽图/小屏/大屏/横屏/键盘弹起，字号调节器、顶栏与输入框始终 100% 可见。
      * 2. 自定义高精度字号滑块：解决 iOS 旋转原生 range 滑块错位与点击关闭键盘/误删空框问题。
-     * 3. 缩放联动缩小文本框：文本框最小宽高与当前放大倍率成反比，越放大可缩得越小，同时支持极小字号（4~120）。
+     * 3. 多级动态刻度字号栏（16-120 → 4-16 → 1-4 → 0.2-1）与缩放联动缩小文本框：拖过最小值自动切入全新更小刻度栏。
      * 4. 长图自适应分辨率与动态最大缩放倍率，精确计算画布 CSS 尺寸防止 iOS Flexbox 拉伸失真。
      */
     (function () {
@@ -1154,9 +1281,19 @@ html_content = r'''<!DOCTYPE html>
       const MAX_CANVAS_SIDE = 4096;        // 支持长图清晰度，同时严格遵守移动端纹理上限
       const MAX_CANVAS_PIXELS = 8500000;   // 总像素上限（~34MB/画布），避免 iPhone Safari 内存溢出
       const MIN_ZOOM = 1;
-      const MIN_FONT_SIZE = 4;
-      const MAX_FONT_SIZE = 120;
+      // 多级字号刻度栏：当滑块持续拖过当前最小值时，无缝切换至全新更小刻度栏；拖过最大值则返回上一级
+      const SIZE_TIERS = [
+        { id: 0, min: 16,  max: 120, step: 1,    decimals: 0, label: '16-120', name: '标准', color: '#3b82f6', fill: 'rgba(59, 130, 246, 0.85)', glow: 'rgba(59, 130, 246, 0.30)' },
+        { id: 1, min: 4,   max: 16,  step: 0.2,  decimals: 1, label: '4-16',   name: '小号', color: '#06b6d4', fill: 'rgba(6, 182, 212, 0.85)',  glow: 'rgba(6, 182, 212, 0.30)' },
+        { id: 2, min: 1,   max: 4,   step: 0.1,  decimals: 1, label: '1-4',    name: '微距', color: '#a855f7', fill: 'rgba(168, 85, 247, 0.85)', glow: 'rgba(168, 85, 247, 0.30)' },
+        { id: 3, min: 0.2, max: 1,   step: 0.05, decimals: 2, label: '0.2-1',  name: '极微', color: '#f59e0b', fill: 'rgba(245, 158, 11, 0.88)', glow: 'rgba(245, 158, 11, 0.32)' }
+      ];
+      const MIN_FONT_SIZE = SIZE_TIERS[SIZE_TIERS.length - 1].min;
+      const MAX_FONT_SIZE = SIZE_TIERS[0].max;
       const DEFAULT_FONT_SIZE = 42;
+      const OVERSCROLL_START_PX = 5;    // 超过滑轨末端 5px 开始出现切换进度反馈（正常停在最底端不会误触发）
+      const OVERSCROLL_TRIGGER_PX = 22; // 持续拖过滑轨末端 22px 立即切换至全新刻度栏
+      const OVERSCROLL_DWELL_MS = 450;  // 贴近屏幕边缘无法再拖远时，保持按压 450ms 也可平滑切换
       const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
       // 六种常用字体颜色
@@ -1202,6 +1339,12 @@ html_content = r'''<!DOCTYPE html>
       const sizeRailFill = document.getElementById('sizeRailFill');
       const sizeThumb = document.getElementById('sizeThumb');
       const sizeValue = document.getElementById('sizeValue');
+      const sizeTierDots = document.getElementById('sizeTierDots');
+      const sizeScaleCaption = document.getElementById('sizeScaleCaption');
+      const sizeTierHint = document.getElementById('sizeTierHint');
+      const sizeTierHintText = document.getElementById('sizeTierHintText');
+      const sizeTierHintBar = document.getElementById('sizeTierHintBar');
+      const sizeTierHintFill = document.getElementById('sizeTierHintFill');
       const colorRow = document.getElementById('colorRow');
       const colorMenuBtn = document.getElementById('colorMenuBtn');
       const strokeToggle = document.getElementById('strokeToggle');
@@ -1266,9 +1409,18 @@ html_content = r'''<!DOCTYPE html>
         pinchStartPanX: 0,
         pinchStartPanY: 0,
 
-        // 自定义字号滑块拖拽状态
+        // 多级字号滑块拖拽与越界切换状态
         sliderPointerId: null,
         sliderIsHorizontal: false,
+        sliderDragMode: 'absolute', // 'absolute' | 'anchored'
+        sliderAnchorCoord: 0,
+        sliderAnchorRatio: 1,
+        sliderLastClientX: 0,
+        sliderLastClientY: 0,
+        sliderLockedDir: 0,         // +1: 刚切入更小刻度（禁止本次拖动手势抖回上一级）; -1: 刚切入更大刻度
+        sliderOverscrollDir: 0,
+        sliderDwellTimer: null,
+        sliderHintTimer: null,
 
         // 定时器
         resetTimer: null,
@@ -1320,6 +1472,17 @@ html_content = r'''<!DOCTYPE html>
         return Array.from(str);
       }
 
+      /** 读取安全区像素值（适配 iPhone 刘海/灵动岛横屏左右安全区与底部 Home 条） */
+      function getSafeAreaInsets() {
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          top: parseFloat(cs.getPropertyValue('--sat')) || 0,
+          right: parseFloat(cs.getPropertyValue('--sar')) || 0,
+          bottom: parseFloat(cs.getPropertyValue('--sab')) || 0,
+          left: parseFloat(cs.getPropertyValue('--sal')) || 0
+        };
+      }
+
       /** 获取当前真实可视视口矩形（兼容 iOS Safari 键盘偏移、横竖屏及各类手机） */
       function getVisualViewportRect() {
         const vv = window.visualViewport;
@@ -1339,10 +1502,46 @@ html_content = r'''<!DOCTYPE html>
         };
       }
 
-      /** 将字号值（4~120）按图片基准边换算为真实 Canvas 像素字号（无死区，支持缩小到极细微标注） */
+      /** 将字号值（0.2~120）按图片基准边换算为真实 Canvas 像素字号（无死区，支持微距级极小文字） */
       function getPixelFontSize(sizeVal, w, h) {
         const base = Math.min(w, h) || 1000;
-        return Math.max(4, Math.round(base * (sizeVal / 650) * 2) / 2);
+        return Math.max(1, Math.round(base * (sizeVal / 650) * 10) / 10);
+      }
+
+      /** 根据字号数值查找对应刻度档位（优先保留标准档位，精确匹配边界） */
+      function getTierIndexForSize(sizeVal) {
+        for (let i = 0; i < SIZE_TIERS.length; i++) {
+          const t = SIZE_TIERS[i];
+          if (sizeVal >= t.min - 1e-6 && sizeVal <= t.max + 1e-6) return i;
+        }
+        return sizeVal < SIZE_TIERS[SIZE_TIERS.length - 1].min ? SIZE_TIERS.length - 1 : 0;
+      }
+
+      /** 读取并校验当前文本框所处的字号刻度档位（允许边界值 16/4/1 稳定留在用户切换后的新栏位） */
+      function resolveBoxTierIndex(box) {
+        if (!box) return 0;
+        if (typeof box.sizeTier === 'number' && box.sizeTier >= 0 && box.sizeTier < SIZE_TIERS.length) {
+          const t = SIZE_TIERS[box.sizeTier];
+          if (box.size >= t.min - 1e-6 && box.size <= t.max + 1e-6) {
+            return box.sizeTier;
+          }
+        }
+        box.sizeTier = getTierIndexForSize(box.size);
+        return box.sizeTier;
+      }
+
+      /** 将字号按当前档位步进规整，消除浮点尾数 */
+      function snapSizeToTier(rawVal, tier) {
+        const steps = Math.round((rawVal - tier.min) / tier.step);
+        const snapped = tier.min + steps * tier.step;
+        const clamped = clamp(snapped, tier.min, tier.max);
+        return Number(clamped.toFixed(tier.decimals));
+      }
+
+      /** 格式化字号显示（去除多余 .0，如 16.0 -> "16"，8.40 -> "8.4"） */
+      function formatSizeDisplay(val, tier) {
+        const num = Number(clamp(val, MIN_FONT_SIZE, MAX_FONT_SIZE).toFixed(tier ? tier.decimals : 2));
+        return String(num);
       }
 
       /** 获取当前 Canvas 内部像素与屏幕 CSS 像素的换算比例（已自动包含当前 zoom） */
@@ -1418,17 +1617,21 @@ html_content = r'''<!DOCTYPE html>
         const headerH = Math.max(44, Math.round(appHeader.getBoundingClientRect().height || 56));
         rootStyle.setProperty('--header-height', headerH + 'px');
 
+        const insets = getSafeAreaInsets();
         const visibleTop = vv.top + headerH;
         const visibleBottom = vv.top + vv.height;
         const visibleLeft = vv.left;
         const visibleRight = vv.left + vv.width;
+        const safeLeftEdge = visibleLeft + Math.max(8, insets.left + 6);
+        const safeRightEdge = visibleRight - Math.max(8, insets.right + 6);
+        const safeUsableW = Math.max(200, safeRightEdge - safeLeftEdge);
 
-        // 1. 悬浮输入栏（仅在文本编辑态显示，紧贴键盘正上方并水平居中）
-        let bottomLimit = visibleBottom;
+        // 1. 悬浮输入栏（仅在文本编辑态显示，紧贴键盘正上方并避开横屏灵动岛/刘海）
+        let bottomLimit = visibleBottom - (textEditing ? 0 : insets.bottom);
         if (textEditing && !controlPanel.classList.contains('hidden')) {
-          const panelW = Math.min(560, Math.max(240, vv.width - 16));
+          const panelW = Math.min(560, Math.max(220, safeUsableW));
           controlPanel.style.width = panelW + 'px';
-          controlPanel.style.left = Math.round(visibleLeft + (vv.width - panelW) / 2) + 'px';
+          controlPanel.style.left = Math.round(safeLeftEdge + (safeUsableW - panelW) / 2) + 'px';
 
           const panelH = Math.ceil(controlPanel.getBoundingClientRect().height || 56);
           const panelTop = Math.max(visibleTop + 4, visibleBottom - panelH - 6);
@@ -1440,55 +1643,54 @@ html_content = r'''<!DOCTYPE html>
           colorRow.classList.toggle('is-compact', spaceAbovePanel < 130);
         }
 
-        // 2. 悬浮字号调节器：无论长图、宽图、小屏 iPhone、横屏或键盘弹起，始终 100% 完整可见
+        // 2. 悬浮字号调节器：无论长图、宽图、小屏 iPhone、横屏刘海或键盘弹起，始终 100% 完整可见
         if (!floatingSizeControl.classList.contains('hidden')) {
           const safeTop = visibleTop + 8;
           const safeBottom = bottomLimit - 8;
           const availH = Math.max(0, safeBottom - safeTop);
-          const useHorizontal = availH < 126;
+          const useHorizontal = availH < 134;
 
           state.sliderIsHorizontal = useHorizontal;
           floatingSizeControl.classList.toggle('is-horizontal', useHorizontal);
           sizeSliderTrack.setAttribute('aria-orientation', useHorizontal ? 'horizontal' : 'vertical');
 
           if (useHorizontal) {
-            const trackW = clamp(Math.floor(vv.width - 160), 80, 160);
+            const trackW = clamp(Math.floor(safeUsableW - 160), 76, 160);
             floatingSizeControl.style.setProperty('--slider-track-size', trackW + 'px');
             const ctrlRect = floatingSizeControl.getBoundingClientRect();
-            const left = clamp(visibleLeft + 8, visibleLeft + 6, Math.max(visibleLeft + 6, visibleRight - ctrlRect.width - 6));
+            const left = clamp(safeLeftEdge, safeLeftEdge, Math.max(safeLeftEdge, safeRightEdge - ctrlRect.width));
             const top = clamp(safeTop + Math.max(0, (availH - ctrlRect.height) / 2), visibleTop + 4, Math.max(visibleTop + 4, bottomLimit - ctrlRect.height - 4));
             floatingSizeControl.style.left = Math.round(left) + 'px';
             floatingSizeControl.style.top = Math.round(top) + 'px';
           } else {
-            // 竖向胶囊：总高约 trackH + 58px，动态压缩轨道高度以严丝合缝放入可用区间
-            const trackH = clamp(Math.floor(availH - 64), 60, 166);
+            // 竖向胶囊：总高约 trackH + 72px，动态压缩轨道高度以严丝合缝放入可用区间
+            const trackH = clamp(Math.floor(availH - 76), 54, 158);
             floatingSizeControl.style.setProperty('--slider-track-size', trackH + 'px');
-            const totalH = trackH + 58;
+            const totalH = trackH + 72;
             const preferredOffset = Math.min(18, Math.max(0, (availH - totalH) / 2));
             const top = clamp(safeTop + preferredOffset, safeTop, Math.max(safeTop, safeBottom - totalH));
-            const left = visibleLeft + 8;
-            floatingSizeControl.style.left = Math.round(left) + 'px';
+            floatingSizeControl.style.left = Math.round(safeLeftEdge) + 'px';
             floatingSizeControl.style.top = Math.round(top) + 'px';
           }
 
-          // 方向切换后同步刷新滑块填充与圆点位置
+          // 方向切换后同步刷新滑块填充、配色与圆点位置
           const selBox = getSelectedBox();
-          if (selBox) updateSliderVisual(selBox.size);
+          if (selBox) updateSliderVisual(selBox.size, resolveBoxTierIndex(selBox));
         }
 
-        // 3. 右下角缩放/复原胶囊：始终紧贴可见区域右下角且避开底部输入栏
+        // 3. 右下角缩放/复原胶囊：始终紧贴安全区右下角且避开底部输入栏与 Home 条
         if (!zoomResetBtn.classList.contains('hidden')) {
           const pillRect = zoomResetBtn.getBoundingClientRect();
           const pillW = pillRect.width || 96;
           const pillH = pillRect.height || 32;
-          const left = clamp(visibleRight - pillW - 10, visibleLeft + 8, visibleRight - pillW - 6);
-          const top = clamp(bottomLimit - pillH - 10, visibleTop + 6, bottomLimit - pillH - 6);
+          const left = clamp(safeRightEdge - pillW, safeLeftEdge, Math.max(safeLeftEdge, safeRightEdge - pillW));
+          const top = clamp(bottomLimit - pillH - 10, visibleTop + 6, Math.max(visibleTop + 6, bottomLimit - pillH - 6));
           zoomResetBtn.style.left = Math.round(left) + 'px';
           zoomResetBtn.style.top = Math.round(top) + 'px';
         }
 
         // 4. 选中框的删除按钮同步
-        positionDeleteButton(visibleTop, bottomLimit, visibleLeft, visibleRight);
+        positionDeleteButton(visibleTop, bottomLimit, safeLeftEdge, safeRightEdge);
       }
 
       function scheduleViewportLayout() {
@@ -1528,7 +1730,15 @@ html_content = r'''<!DOCTYPE html>
           }
         }, 160);
         setTimeout(() => {
-          if (!textEditing) syncViewportLayout();
+          if (!textEditing) {
+            if (state.image) {
+              fitCanvasToViewport();
+              setViewTransform(state.view.zoom, state.view.panX, state.view.panY, false);
+              renderEditor();
+            } else {
+              syncViewportLayout();
+            }
+          }
         }, 360);
       }
 
@@ -1570,13 +1780,80 @@ html_content = r'''<!DOCTYPE html>
       }, { passive: false });
 
       // ========================
-      // 6. 自定义高精度字号滑块（绝不抢走输入框焦点、绝不关闭手机键盘）
+      // 6. 多级动态刻度字号滑块（超底无缝进入全新更小刻度栏、超顶返回更大刻度，且绝不关闭键盘）
       // ========================
-      function updateSliderVisual(val) {
-        const clamped = clamp(Math.round(val), MIN_FONT_SIZE, MAX_FONT_SIZE);
-        const pct = ((clamped - MIN_FONT_SIZE) / (MAX_FONT_SIZE - MIN_FONT_SIZE)) * 100;
-        sizeValue.textContent = String(clamped);
-        sizeSliderTrack.setAttribute('aria-valuenow', String(clamped));
+      function clearOverscrollFeedback(keepFlashHint = false) {
+        clearTimeout(state.sliderDwellTimer);
+        state.sliderDwellTimer = null;
+        state.sliderOverscrollDir = 0;
+        floatingSizeControl.classList.remove('is-overscrolling');
+        if (!keepFlashHint) {
+          clearTimeout(state.sliderHintTimer);
+          state.sliderHintTimer = null;
+          sizeTierHint.classList.add('hidden');
+        }
+      }
+
+      function showOverscrollProgress(dir, targetTierIdx, progress) {
+        const targetTier = SIZE_TIERS[targetTierIdx];
+        if (!targetTier) return;
+        clearTimeout(state.sliderHintTimer);
+        state.sliderHintTimer = null;
+
+        const arrow = state.sliderIsHorizontal
+          ? (dir > 0 ? '← 继续左滑' : '→ 继续右滑')
+          : (dir > 0 ? '↓ 继续下滑' : '↑ 继续上滑');
+
+        sizeTierHint.style.setProperty('--hint-color', targetTier.color);
+        sizeTierHintText.textContent = `${arrow} · ${targetTier.name} ${targetTier.label}`;
+        sizeTierHintBar.classList.remove('hidden');
+        sizeTierHintFill.style.width = Math.round(clamp(progress, 0, 1) * 100) + '%';
+        sizeTierHint.classList.remove('hidden');
+        floatingSizeControl.classList.add('is-overscrolling');
+      }
+
+      function flashTierSwitchedHint(newTier) {
+        clearTimeout(state.sliderHintTimer);
+        sizeTierHint.style.setProperty('--hint-color', newTier.color);
+        sizeTierHintText.textContent = `已切换 · ${newTier.name}刻度 (${newTier.label})`;
+        sizeTierHintBar.classList.add('hidden');
+        sizeTierHint.classList.remove('hidden');
+        state.sliderHintTimer = setTimeout(() => {
+          sizeTierHint.classList.add('hidden');
+          state.sliderHintTimer = null;
+        }, 1200);
+      }
+
+      function playTierSwapAnimation(direction) {
+        floatingSizeControl.classList.remove('tier-swap-down', 'tier-swap-up');
+        void floatingSizeControl.offsetWidth; // 强制重排以重启切换动画
+        floatingSizeControl.classList.add(direction > 0 ? 'tier-swap-down' : 'tier-swap-up');
+      }
+
+      function updateSliderVisual(val, tierIndex) {
+        const idx = (typeof tierIndex === 'number' && tierIndex >= 0 && tierIndex < SIZE_TIERS.length)
+          ? tierIndex
+          : getTierIndexForSize(val);
+        const tier = SIZE_TIERS[idx];
+        const clamped = clamp(val, tier.min, tier.max);
+        const span = Math.max(1e-6, tier.max - tier.min);
+        const pct = clamp(((clamped - tier.min) / span) * 100, 0, 100);
+
+        floatingSizeControl.style.setProperty('--tier-color', tier.color);
+        floatingSizeControl.style.setProperty('--tier-fill', tier.fill);
+        floatingSizeControl.style.setProperty('--tier-glow', tier.glow);
+        floatingSizeControl.classList.toggle('is-subtier', idx > 0);
+
+        sizeValue.textContent = formatSizeDisplay(clamped, tier);
+        sizeScaleCaption.textContent = tier.label;
+        sizeSliderTrack.setAttribute('aria-valuemin', String(tier.min));
+        sizeSliderTrack.setAttribute('aria-valuemax', String(tier.max));
+        sizeSliderTrack.setAttribute('aria-valuenow', formatSizeDisplay(clamped, tier));
+
+        const dots = sizeTierDots.children;
+        for (let i = 0; i < dots.length; i++) {
+          dots[i].classList.toggle('active', i === idx);
+        }
 
         if (state.sliderIsHorizontal) {
           sizeRailFill.style.width = pct + '%';
@@ -1591,24 +1868,136 @@ html_content = r'''<!DOCTYPE html>
         }
       }
 
+      /**
+       * 切换到全新字号刻度栏：
+       * - delta = +1（拖过当前最小值）：进入更小刻度栏，滑块从新刻度栏的顶端（最大值，无缝衔接原边界值）重新开始
+       * - delta = -1（拖过当前最大值）：返回更大刻度栏，滑块从新刻度栏的底端（最小值，无缝衔接原边界值）重新开始
+       * - 同时将当前手指坐标设为相对锚点：若用户继续不松手滑动，则从新刻度端平滑延续；若松手重新拖，则自然使用新刻度栏
+       */
+      function switchSizeTier(box, delta, clientX, clientY) {
+        if (!box) return false;
+        const currIdx = resolveBoxTierIndex(box);
+        const nextIdx = clamp(currIdx + delta, 0, SIZE_TIERS.length - 1);
+        if (nextIdx === currIdx) return false;
+
+        const nextTier = SIZE_TIERS[nextIdx];
+        clearOverscrollFeedback(true);
+
+        box.sizeTier = nextIdx;
+        box.size = delta > 0 ? nextTier.max : nextTier.min;
+
+        if (state.sliderPointerId !== null) {
+          state.sliderDragMode = 'anchored';
+          state.sliderAnchorCoord = state.sliderIsHorizontal ? clientX : clientY;
+          state.sliderAnchorRatio = delta > 0 ? 1 : 0;
+          state.sliderLockedDir = delta;
+        }
+
+        try {
+          if (navigator.vibrate) navigator.vibrate(12);
+        } catch (_) {}
+
+        playTierSwapAnimation(delta);
+        updateSliderVisual(box.size, nextIdx);
+        flashTierSwitchedHint(nextTier);
+        renderEditor();
+        return true;
+      }
+
+      function handleSliderOverscroll(box, dir, overscrollPx, clientX, clientY) {
+        const currIdx = resolveBoxTierIndex(box);
+        const targetIdx = currIdx + dir;
+        if (targetIdx < 0 || targetIdx >= SIZE_TIERS.length) {
+          clearOverscrollFeedback(false);
+          return;
+        }
+
+        // 若刚在本次拖动手势中向相反方向切换过，避免手指轻微回弹导致反复跳档
+        if (state.sliderLockedDir !== 0 && dir === -state.sliderLockedDir) {
+          clearOverscrollFeedback(false);
+          return;
+        }
+
+        if (overscrollPx < OVERSCROLL_START_PX) {
+          if (state.sliderOverscrollDir !== 0) clearOverscrollFeedback(false);
+          return;
+        }
+
+        const progress = (overscrollPx - OVERSCROLL_START_PX) / Math.max(1, OVERSCROLL_TRIGGER_PX - OVERSCROLL_START_PX);
+        showOverscrollProgress(dir, targetIdx, progress);
+
+        if (overscrollPx >= OVERSCROLL_TRIGGER_PX) {
+          switchSizeTier(box, dir, clientX, clientY);
+          return;
+        }
+
+        // 边缘按压兜底：若屏幕边缘限制了继续移动距离，在越界区持续按住 450ms 也可平滑切入新刻度栏
+        if (state.sliderOverscrollDir !== dir) {
+          clearTimeout(state.sliderDwellTimer);
+          state.sliderOverscrollDir = dir;
+          state.sliderDwellTimer = setTimeout(() => {
+            if (state.sliderPointerId !== null && state.sliderOverscrollDir === dir) {
+              const activeBox = getSelectedBox();
+              if (activeBox) {
+                switchSizeTier(activeBox, dir, state.sliderLastClientX, state.sliderLastClientY);
+              }
+            }
+          }, OVERSCROLL_DWELL_MS);
+        }
+      }
+
       function applySizeFromPointer(clientX, clientY) {
+        state.sliderLastClientX = clientX;
+        state.sliderLastClientY = clientY;
         const box = getSelectedBox();
         if (!box) return;
         const rect = sizeSliderTrack.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
 
-        let ratio;
-        if (state.sliderIsHorizontal) {
-          ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        const tierIdx = resolveBoxTierIndex(box);
+        const tier = SIZE_TIERS[tierIdx];
+        const isHoriz = state.sliderIsHorizontal;
+        const trackLen = Math.max(40, isHoriz ? rect.width : rect.height);
+
+        let rawRatio;
+        let overMinPx = 0;
+        let overMaxPx = 0;
+
+        if (state.sliderDragMode === 'anchored') {
+          const coord = isHoriz ? clientX : clientY;
+          const deltaPx = isHoriz ? (coord - state.sliderAnchorCoord) : (state.sliderAnchorCoord - coord);
+          rawRatio = state.sliderAnchorRatio + deltaPx / trackLen;
+          if (rawRatio < 0) overMinPx = -rawRatio * trackLen;
+          if (rawRatio > 1) overMaxPx = (rawRatio - 1) * trackLen;
         } else {
-          ratio = clamp(1 - (clientY - rect.top) / rect.height, 0, 1);
+          if (isHoriz) {
+            rawRatio = (clientX - rect.left) / rect.width;
+            overMinPx = rect.left - clientX;
+            overMaxPx = clientX - rect.right;
+          } else {
+            rawRatio = 1 - (clientY - rect.top) / rect.height;
+            overMinPx = clientY - rect.bottom;
+            overMaxPx = rect.top - clientY;
+          }
         }
 
-        const nextSize = Math.round(MIN_FONT_SIZE + ratio * (MAX_FONT_SIZE - MIN_FONT_SIZE));
-        if (nextSize !== box.size) {
+        const clampedRatio = clamp(rawRatio, 0, 1);
+        const rawSize = tier.min + clampedRatio * (tier.max - tier.min);
+        const nextSize = snapSizeToTier(rawSize, tier);
+
+        if (Math.abs(nextSize - box.size) > 1e-6) {
           box.size = nextSize;
-          updateSliderVisual(nextSize);
+          updateSliderVisual(nextSize, tierIdx);
           renderEditor();
+        }
+
+        // 检查是否越过当前刻度栏的最小/最大端
+        if (overMinPx >= OVERSCROLL_START_PX) {
+          handleSliderOverscroll(box, +1, overMinPx, clientX, clientY);
+        } else if (overMaxPx >= OVERSCROLL_START_PX) {
+          handleSliderOverscroll(box, -1, overMaxPx, clientX, clientY);
+        } else if (state.sliderOverscrollDir !== 0) {
+          clearOverscrollFeedback(false);
         }
       }
 
@@ -1623,6 +2012,9 @@ html_content = r'''<!DOCTYPE html>
         e.stopPropagation();
         e.preventDefault();
         state.sliderPointerId = e.pointerId;
+        state.sliderDragMode = 'absolute';
+        state.sliderLockedDir = 0;
+        clearOverscrollFeedback(false);
         sizeSliderTrack.classList.add('is-dragging');
         try { sizeSliderTrack.setPointerCapture(e.pointerId); } catch (_) {}
         applySizeFromPointer(e.clientX, e.clientY);
@@ -1638,6 +2030,9 @@ html_content = r'''<!DOCTYPE html>
       function endSliderDrag(e) {
         if (state.sliderPointerId !== e.pointerId) return;
         state.sliderPointerId = null;
+        state.sliderDragMode = 'absolute';
+        state.sliderLockedDir = 0;
+        clearOverscrollFeedback(Boolean(state.sliderHintTimer));
         sizeSliderTrack.classList.remove('is-dragging');
         try { sizeSliderTrack.releasePointerCapture(e.pointerId); } catch (_) {}
       }
@@ -1649,15 +2044,28 @@ html_content = r'''<!DOCTYPE html>
       sizeSliderTrack.addEventListener('keydown', (e) => {
         const box = getSelectedBox();
         if (!box) return;
-        let delta = 0;
-        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = 2;
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -2;
-        if (delta !== 0) {
-          e.preventDefault();
-          box.size = clamp(box.size + delta, MIN_FONT_SIZE, MAX_FONT_SIZE);
-          updateSliderVisual(box.size);
-          renderEditor();
+        let dir = 0;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') dir = 1;
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') dir = -1;
+        if (dir === 0) return;
+
+        e.preventDefault();
+        const tierIdx = resolveBoxTierIndex(box);
+        const tier = SIZE_TIERS[tierIdx];
+        const step = tier.step * (tierIdx === 0 ? 2 : 1);
+
+        if (dir < 0 && box.size <= tier.min + 1e-6 && tierIdx < SIZE_TIERS.length - 1) {
+          switchSizeTier(box, +1, 0, 0);
+          return;
         }
+        if (dir > 0 && box.size >= tier.max - 1e-6 && tierIdx > 0) {
+          switchSizeTier(box, -1, 0, 0);
+          return;
+        }
+
+        box.size = snapSizeToTier(box.size + dir * step, tier);
+        updateSliderVisual(box.size, tierIdx);
+        renderEditor();
       });
 
       // ========================
@@ -1729,13 +2137,16 @@ html_content = r'''<!DOCTYPE html>
         const nextX = atPoint ? clamp(Math.round(atPoint.x - boxW / 2), 0, maxX) : Math.round((w - boxW) / 2);
         const nextY = atPoint ? clamp(Math.round(atPoint.y - boxH / 2), 0, maxY) : Math.round((h - boxH) / 2);
 
-        // 正常视图使用默认字号 42；高度放大状态下自动缩小初始字号以优雅适配小框
+        // 正常视图使用默认字号 42；高度放大状态下自动缩小初始字号并匹配对应刻度栏
         let initSize = DEFAULT_FONT_SIZE;
         const defaultPx = getPixelFontSize(DEFAULT_FONT_SIZE, w, h);
         if (defaultPx > boxH * 0.56) {
           const base = Math.min(w, h) || 1000;
-          initSize = clamp(Math.round((boxH * 0.48) * 650 / base), MIN_FONT_SIZE, DEFAULT_FONT_SIZE);
+          const rawInit = clamp((boxH * 0.48) * 650 / base, MIN_FONT_SIZE, DEFAULT_FONT_SIZE);
+          const matchedTier = SIZE_TIERS[getTierIndexForSize(rawInit)];
+          initSize = snapSizeToTier(rawInit, matchedTier);
         }
+        const initTier = getTierIndexForSize(initSize);
 
         const newBox = {
           id: state.nextBoxId++,
@@ -1746,6 +2157,7 @@ html_content = r'''<!DOCTYPE html>
           w: boxW,
           h: boxH,
           size: initSize,
+          sizeTier: initTier,
           color: '#FFFFFF',
           stroke: true,
           bg: false,
@@ -1790,7 +2202,6 @@ html_content = r'''<!DOCTYPE html>
         const safeWidth = Math.max(4, maxWidth);
         const paragraphs = (rawText || '').split('\n');
         const resultLines = [];
-        const tokenRegex = /[A-Za-z0-9]+['’\-A-Za-z0-9]*[.,!?;:]*\s*|\s+|[^\sA-Za-z0-9]/gu;
 
         for (let p = 0; p < paragraphs.length; p++) {
           const para = paragraphs[p];
@@ -2247,7 +2658,7 @@ html_content = r'''<!DOCTYPE html>
         }
         clearTextBtn.classList.toggle('hidden', box.text.length === 0);
 
-        updateSliderVisual(box.size);
+        updateSliderVisual(box.size, resolveBoxTierIndex(box));
 
         colorRow.querySelectorAll('.color-swatch').forEach(btn => {
           const isMatch = btn.dataset.color.toUpperCase() === box.color.toUpperCase();
@@ -2676,6 +3087,9 @@ html_content = r'''<!DOCTYPE html>
         }
         if (state.sliderPointerId !== null) {
           state.sliderPointerId = null;
+          state.sliderDragMode = 'absolute';
+          state.sliderLockedDir = 0;
+          clearOverscrollFeedback(false);
           sizeSliderTrack.classList.remove('is-dragging');
         }
       }
@@ -2812,8 +3226,11 @@ html_content = r'''<!DOCTYPE html>
         renderEditor();
       });
 
+      let lastLayoutWidth = window.innerWidth;
       window.addEventListener('resize', () => {
-        if (state.image) {
+        const widthChanged = Math.abs(window.innerWidth - lastLayoutWidth) > 2;
+        lastLayoutWidth = window.innerWidth;
+        if (state.image && (!textEditing || widthChanged)) {
           fitCanvasToViewport();
           setViewTransform(state.view.zoom, state.view.panX, state.view.panY, false);
           renderEditor();
@@ -2940,84 +3357,3 @@ html_content = r'''<!DOCTYPE html>
   </script>
 </body>
 </html>
-'''
-
-out_path = "image-text-tool-v2.html"
-with open(out_path, "w", encoding="utf-8") as f:
-    f.write(html_content)
-
-# ---- AUTOMATED VERIFICATION ----
-# 1. Verify all getElementById references exist in HTML
-html_ids = set(re.findall(r'id="([^"]+)"', html_content))
-js_section = html_content.split("<script>")[1].split("</script>")[0]
-referenced_ids = set(re.findall(r"getElementById\('([^']+)'\)", js_section))
-missing_ids = referenced_ids - html_ids
-print("HTML IDs count:", len(html_ids))
-print("JS referenced IDs count:", len(referenced_ids))
-print("Missing IDs:", missing_ids)
-assert not missing_ids, f"Missing DOM IDs: {missing_ids}"
-
-# 2. Verify JS syntax using node if available
-try:
-    with tempfile.NamedTemporaryFile(suffix=".js", mode="w", encoding="utf-8", delete=False) as tf:
-        tf.write(js_section)
-        tmp_js = tf.name
-    res = subprocess.run(["node", "--check", tmp_js], capture_output=True, text=True)
-    os.unlink(tmp_js)
-    print("Node JS syntax check exit code:", res.returncode)
-    if res.stderr:
-        print("Node stderr:", res.stderr)
-    assert res.returncode == 0, "JS syntax error!"
-except FileNotFoundError:
-    print("Node not installed; performing balanced brace/paren checks instead.")
-
-# 3. Verify balanced braces/brackets/parens in JS (rough check ignoring strings/comments)
-# Strip single-line comments, block comments, template/quoted strings lightly? Node already checked if present.
-
-# 4. Mathematical verification of viewport & resize edge cases
-def sim_viewport(name, vv_top, vv_w, vv_h, header_h=56, editing=True, panel_h=56):
-    vis_top = vv_top + header_h
-    vis_bottom = vv_top + vv_h
-    bottom_limit = max(vis_top + 4, vis_bottom - panel_h - 6) if editing else vis_bottom
-    safe_top = vis_top + 8
-    safe_bottom = bottom_limit - 8
-    avail_h = max(0, safe_bottom - safe_top)
-    horiz = avail_h < 126
-    if horiz:
-        ctrl_h = 36
-        top = max(vis_top + 4, min(safe_top + max(0, (avail_h - ctrl_h) / 2), max(vis_top + 4, bottom_limit - ctrl_h - 4)))
-        bottom = top + ctrl_h
-        mode = "HORIZONTAL"
-    else:
-        track_h = max(60, min(166, int(avail_h - 64)))
-        total_h = track_h + 58
-        top = max(safe_top, min(safe_top + min(18, max(0, (avail_h - total_h) / 2)), max(safe_top, safe_bottom - total_h)))
-        bottom = top + total_h
-        mode = f"VERTICAL(track={track_h}px)"
-    in_bounds = (top >= vis_top) and (bottom <= bottom_limit)
-    print(f"[{name}] mode={mode}, slider=[{top:.0f}, {bottom:.0f}], safe=[{vis_top:.0f}, {bottom_limit:.0f}], visible_100%={in_bounds}")
-    assert in_bounds, f"Slider out of bounds for {name}!"
-
-print("\n--- Viewport Visibility Verification ---")
-sim_viewport("iPhone SE portrait (no kb)", 0, 375, 667, editing=False)
-sim_viewport("iPhone SE portrait (kb open + offsetTop=180)", 180, 375, 300, editing=True)
-sim_viewport("iPhone 16 Pro portrait (kb open + offsetTop=120)", 120, 393, 470, editing=True)
-sim_viewport("iPhone SE landscape (kb open)", 80, 667, 165, header_h=44, editing=True, panel_h=50)
-sim_viewport("Small Android 320x568 (kb open)", 0, 320, 260, editing=True)
-
-print("\n--- Zoom-Linked Minimum Box Size Verification (Long Screenshot 1170x8000) ---")
-w0, h0 = 1170, 8000
-scale = min(1, 4096 / max(w0, h0), (8500000 / (w0 * h0)) ** 0.5)
-cw, ch = round(w0 * scale), round(h0 * scale)
-max_zoom = max(10, min(20, int(-(-max(cw/ch, ch/cw) * 3.5 // 1))))
-vp_w, vp_h = 370, 590
-fit_scale = min(vp_w / cw, vp_h / ch)
-disp_w, disp_h = cw * fit_scale, ch * fit_scale
-print(f"Canvas={cw}x{ch}, display@1x={disp_w:.1f}x{disp_h:.1f}, maxZoom={max_zoom}x")
-for z in [1, 2, 5, 10, max_zoom]:
-    css_scale = cw / (disp_w * z)
-    min_w = max(8, min(cw, 34 * css_scale))
-    min_h = max(8, min(ch, 22 * css_scale))
-    print(f"  zoom={z:2d}x -> minBox = {min_w:5.1f} x {min_h:5.1f} canvas px ({min_w/cw*100:4.1f}% W x {min_h/ch*100:4.2f}% H)")
-
-print("\nSaved file:", os.path.abspath(out_path), "size:", os.path.getsize(out_path), "bytes")
